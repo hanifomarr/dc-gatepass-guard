@@ -1,98 +1,187 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { Text, View } from '@/components/Themed';
+import { router, useFocusEffect } from 'expo-router';
+import React, { useCallback, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import { ActivityIndicator, Avatar, Button, Card, Paragraph, Surface, Title } from 'react-native-paper';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAuth } from '../../src/contexts/AuthContext';
+import { api } from '../../src/services/api/MockApi';
+import { Visitor } from '../../src/types';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+export default function TabOneScreen() {
+  const { user, signOut } = useAuth();
+  const [visitors, setVisitors] = useState<Visitor[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-export default function HomeScreen() {
+  const loadData = async () => {
+    try {
+      const data = await api.getVisitors();
+      setVisitors(data);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useFocusEffect(
+    useCallback(() => {
+        loadData();
+    }, [])
+  );
+
+  const onRefresh = React.useCallback(() => {
+    setRefreshing(true);
+    loadData();
+  }, []);
+
+  const checkedInCount = visitors.filter(v => v.status === 'CHECKED_IN').length;
+  const expectedCount = visitors.filter(v => v.status === 'EXPECTED').length;
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <SafeAreaView style={styles.container}>
+       <View style={styles.header}>
+          <View>
+            <Text variant="headlineSmall" style={styles.greeting}>Hello, {user?.name}</Text>
+            <Text variant="bodyMedium" style={styles.date}>{new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</Text>
+          </View>
+          <Button icon="logout" mode="text" onPress={signOut} textColor="#64748B">
+            Logout
+          </Button>
+       </View>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      <ScrollView 
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
+      >
+        <Title style={styles.sectionTitle}>Overview</Title>
+        <View style={styles.statsContainer}>
+            <Surface style={[styles.statCard, { backgroundColor: '#FFF3ED' }]} elevation={0}>
+                <Card.Content>
+                    <Title style={[styles.statNumber, { color: '#FF6B2C' }]}>{checkedInCount}</Title>
+                    <Paragraph style={{ color: '#E85D1F', fontWeight: '600' }}>Inside Premises</Paragraph>
+                </Card.Content>
+            </Surface>
+            <Surface style={[styles.statCard, { backgroundColor: '#EFF6FF' }]} elevation={0}>
+                <Card.Content>
+                    <Title style={[styles.statNumber, { color: '#3B82F6' }]}>{expectedCount}</Title>
+                    <Paragraph style={{ color: '#1E40AF', fontWeight: '600' }}>Expected</Paragraph>
+                </Card.Content>
+            </Surface>
+        </View>
+
+        <View style={styles.recentHeader}>
+            <Title style={styles.sectionTitle}>Recent Activity</Title>
+            <Button mode="text" onPress={() => router.push('/(tabs)/visitors')}>View All</Button>
+        </View>
+        
+        {loading ? (
+             <ActivityIndicator animating={true} style={{ marginTop: 20 }} />
+        ) : (
+            visitors.slice(0, 5).map(visitor => (
+                <Surface key={visitor.id} style={styles.visitorCard} elevation={1}>
+                    <Card.Title
+                        title={visitor.name}
+                        titleStyle={{ fontWeight: '600', color: '#1E293B' }}
+                        subtitle={`${visitor.vehiclePlate} • ${visitor.targetUnit}`}
+                        subtitleStyle={{ color: '#64748B' }}
+                        left={(props) => (
+                            <Avatar.Text 
+                                {...props} 
+                                size={48} 
+                                label={visitor.name.substring(0,2).toUpperCase()} 
+                                style={{ backgroundColor: visitor.status === 'CHECKED_IN' ? '#FFF3ED' : '#F1F5F9' }}
+                                color={visitor.status === 'CHECKED_IN' ? '#E85D1F' : '#475569'}
+                            />
+                        )}
+                        right={(props) => (
+                            <View style={{ marginRight: 16 }}>
+                                <Text 
+                                    style={[
+                                        styles.statusText, 
+                                        { color: visitor.status === 'CHECKED_IN' ? '#FF6B2C' : '#64748B' }
+                                    ]}
+                                >
+                                    {visitor.status.replace('_', ' ')}
+                                </Text>
+                            </View>
+                        )}
+                    />
+                </Surface>
+            ))
+        )}
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  container: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  header: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    backgroundColor: '#FFFFFF',
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  greeting: {
+    fontWeight: '700',
+    color: '#1E293B',
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  date: {
+    color: '#64748B',
+    marginTop: 4,
   },
+  scrollContent: {
+    padding: 20,
+  },
+  statsContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 32,
+    marginTop: 8,
+  },
+  statCard: {
+    width: '48%',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#FFE5D9',
+  },
+  statNumber: {
+    fontSize: 36,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+  sectionTitle: {
+    marginBottom: 12,
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  recentHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 8,
+  },
+  visitorCard: {
+    marginBottom: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+  },
+  statusText: {
+    fontSize: 12,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+  }
 });
